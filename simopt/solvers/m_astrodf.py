@@ -511,14 +511,20 @@ class ASTRODF(Solver):
             
             logging.debug("n_objectives=%s, objectives_mean shape=%s", self.problem.n_objectives, np.shape(fval_all[0]))
             
+            g_all = [] # li
             # construct models for each objective and get model coefficients for each objective (and log all)
             for j in range(self.problem.n_objectives):
                 fval_j = [f[j : j + 1] for f in fval_all] #slice for each objective
-                q_j, grad_j, hessian_j = self.get_model_coefficients(var_z, fval_j, self.problem) # construct model for each objective in its array. 
+                q_j, grad_j, hessian_j = self.get_model_coefficients(var_z, fval_j, self.problem) # construct model for each objective in its array.
+                g_all.append(np.ravel(grad_j)) 
                 # Removed printing of delta_k, var_y, var_z: same for each objective. 
                 logging.debug("iter %d pass %d obj %d: fval=%s\n q=%s\n grad=%s hessian_diag=%s", 
                 self.iteration_count, model_iterations,j, [float(np.ravel(f)[0]) for f in fval_j], np.ravel(q_j),grad_j, hessian_j)
 
+            g_matrix = np.vstack(g_all) 
+            d, t = solve_w(self.problem.dim, g_matrix)
+            logging.debug("iter %d pass %d: MO descent d=%s t=%s", self.iteration_count, model_iterations, d, t)
+            
             norm_grad = norm(grad)
             if delta_k <= mu * norm_grad or norm_grad == 0:
                 break
@@ -1036,3 +1042,16 @@ def clamp_with_epsilon(
     if val >= upper_bound:
         return upper_bound - epsilon
     return val
+
+# A function to find the descent direction:
+def solve_w(n, g):
+    t = cp.Variable()
+    d = cp.Variable(n)
+    prob = cp.Problem(cp.Minimize(t),
+            [g @ d <= t,
+            cp.norm(d) <= 1])
+    prob.solve(solver=cp.CLARABEL)
+    if d.value is None:  # A check added for when the solver fails
+        return None, None
+    return d.value, t.value
+
