@@ -407,6 +407,7 @@ class ASTRODF(Solver):
         np.ndarray,
         np.ndarray,
         list[Solution],
+        dict,
     ]:
         """Construct the local model for the current iteration.
 
@@ -511,12 +512,16 @@ class ASTRODF(Solver):
             
             logging.debug("n_objectives=%s, objectives_mean shape=%s", self.problem.n_objectives, np.shape(fval_all[0]))
             
-            g_all = [] # li
+            g_all = [] 
+            h_all = []
+            c_all = []
             # construct models for each objective and get model coefficients for each objective (and log all)
             for j in range(self.problem.n_objectives):
                 fval_j = [f[j : j + 1] for f in fval_all] #slice for each objective
                 q_j, grad_j, hessian_j = self.get_model_coefficients(var_z, fval_j, self.problem) # construct model for each objective in its array.
-                g_all.append(np.ravel(grad_j)) 
+                g_all.append(np.ravel(grad_j))
+                h_all.append(np.ravel(hessian_j)) 
+                c_all.append(float(np.ravel(q_j)[0]))
                 # Removed printing of delta_k, var_y, var_z: same for each objective. 
                 logging.debug("iter %d pass %d obj %d: fval=%s\n q=%s\n grad=%s hessian_diag=%s", 
                 self.iteration_count, model_iterations,j, [float(np.ravel(f)[0]) for f in fval_j], np.ravel(q_j),grad_j, hessian_j)
@@ -539,7 +544,20 @@ class ASTRODF(Solver):
 
         beta_n_grad = float(beta * norm_grad)
         self.delta_k = min(max(beta_n_grad, delta_k), delta)
+        
+        # # MO step (s_mo):
+        # Hm = 2.0 * float(np.max(np.abs(np.vstack(h_all))))  # Hessian=2h
+        # if d is None or t is None:
+        #     s_mo = np.zeros(self.problem.dim)
+        # else:
+        #     s_mo = tr_step(np.array(self.incumbent_x), d, max(-t, 0.0), Hm, self.delta_k, tol=1e-8) #omega = max(-t,0.0) because if t>0, it's not a descent direction, then the best is omega=0.0 
+        # logging.debug(
+        #     "iter %d: MO step s=%s (omega=%s, Hm=%s, delta_k=%s)",
+        #     self.iteration_count, s_mo, None if t is None else max(-t, 0.0), Hm, self.delta_k,
+        # )
 
+        mo = {"fval_all": fval_all,"c": c_all,"g": g_all,"h": h_all,"d": d,"t": t,}
+        
         return (
             fval,
             var_y,
@@ -547,6 +565,7 @@ class ASTRODF(Solver):
             grad,
             hessian,
             interpolation_solns,
+            mo,
         )
 
     def get_model_coefficients(
@@ -766,6 +785,7 @@ class ASTRODF(Solver):
             q = np.array([])
             y_var = [[]]
             interpolation_solns: list[Solution] = []
+            mo = None
         else:
             # build the local model with interpolation (subproblem)
             (
@@ -775,6 +795,7 @@ class ASTRODF(Solver):
                 grad,
                 hessian,
                 interpolation_solns,
+                mo,
             ) = self.construct_model(ctx)
 
         # solve the local model (subproblem)
@@ -919,6 +940,27 @@ class ASTRODF(Solver):
             ) - self.evaluate_model(s, q)
         rho = 0 if model_reduction <= 0 else (fval[0] - fval_tilde) / model_reduction
         logging.debug("iter %d: delta_k=%s incumbent_x=%s candidate_x=%s rho=%s", self.iteration_count, self.delta_k, self.incumbent_x, candidate_x, rho)
+        
+        # MO step and MO rho (only logs values, not used in algorithm)
+        if mo is not None:
+            Hm = 2.0 * float(np.max(np.abs(np.vstack(mo["h"]))))  #Hessian = 2h
+            d_mo, t_mo = mo["d"], mo["t"]
+            if d_mo is None or t_mo is None:
+                omega = None
+                s_mo = np.zeros(self.problem.dim)
+            else:
+                omega = max(-t_mo, 0.0)  #omega = max(-t,0.0) because if t>0, it's not a descent direction, then the best is omega=0.0 
+                s_mo = tr_step(np.array(self.incumbent_x), d_mo, omega, Hm, self.delta_k, tol=1e-8)
+            logging.debug("iter %d: MO step s=%s (omega=%s, Hm=%s, delta_k=%s)", self.iteration_count, s_mo, omega, Hm, self.delta_k)
+
+            rho_mo = -1
+            if np.any(s_mo != 0) and ctx.budget.remaining > 0:
+                x_new = tuple(clamp_with_epsilon(float(self.incumbent_x[i] + s_mo[i]), self.problem.lower_bounds[i], self.problem.upper_bounds[i]) for i in range(self.problem.dim))
+                s_eff = np.array(x_new) - np.array(self.incumbent_x)  # This is the actual step taken. If clamping changed the step, the model evaluated at clamped step.
+                mo_soln = ctx.evaluate(x_new, 0)
+                mo_soln = ctx.evaluate(mo_soln, self.incumbent_solution.n_reps)  # with the same sample size as incumbent under CRN
+                rho_mo = compute_rho(mo["fval_all"][0], np.array(mo_soln.objectives_mean, dtype=float), np.array(mo["c"]), np.vstack(mo["g"]), 2.0 * np.vstack(mo["h"]), s_eff)
+            logging.debug("iter %d: MO rho=%s (s_mo=%s)", self.iteration_count, rho_mo, s_mo)
 
         successful = rho >= self.eta_1
         # successful: accept
@@ -1055,3 +1097,24 @@ def solve_w(n, g):
         return None, None
     return d.value, t.value
 
+# A function to find the MO step:
+def tr_step(xk, d, omega, Hm, delta, tol=1e-15):
+    n = xk.shape[0]
+    s = np.zeros(n)
+    norm_d = np.linalg.norm(d)
+    if omega <= tol or norm_d <= tol:
+        return s
+    sigma = delta if Hm <= tol else min(delta, omega/(Hm+1)) 
+    s = sigma * d
+    return s
+# We use xk from old code but that is now incumbent_x, Hm is the max(H) and we need to calculate that. 
+
+#Compute rho function from old code:
+def compute_rho(fxk, fxk_sk, c, g, h, s, tol=1e-15):
+    mxk = c
+    mxk_sk = c + g @ s + 0.5 * (h @ (s * s))
+    model_min = np.min(mxk - mxk_sk)
+    func_min = np.min(np.asarray(fxk, dtype=float) - np.asarray(fxk_sk, dtype=float))
+    if model_min <= tol:
+        return -1
+    return func_min / model_min
