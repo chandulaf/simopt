@@ -359,6 +359,52 @@ class ASTRODF(Solver):
             sample_size = pilot_run
 
         while True:
+            # Compute variance of each objective (shape: n_objectives)
+            sig2 = np.atleast_1d(np.asarray(solution.objectives_var, dtype=float)).copy() #sample variance of each objective across replications
+            if self.delta_power == 0:
+                sig2[0] = max(sig2[0], np.trace(solution.objectives_gradients_var)) # This case only matters for gradient based ASTRO-DF. So only first objective is considered for gradient
+
+            # kappa for each objective (computed once, in the first iteration)
+            kappa: np.ndarray | None = None
+            if compute_kappa:
+                if self.enable_gradient:
+                    rhs_for_kappa = norm(solution.objectives_gradients_mean[0]) # if enable_gradients then only first objective 
+                else:
+                    rhs_for_kappa = np.asarray(solution.objectives_mean, dtype=float) #now an array. shape=(n_objectives,)
+                kappa = np.atleast_1d(
+                    rhs_for_kappa * np.sqrt(pilot_run) / (delta_k ** (self.delta_power / 2))
+                )
+
+            # Set k to the right kappa (code block stays same as one objective case)
+            if kappa is not None:
+                k = kappa
+            elif self.kappa is not None:
+                k = self.kappa
+            else:
+                # TODO: figure out if we need to raise an error instead
+                logging.warning("kappa is not set. Using default value of 0.")
+                k = 0
+
+            # Compute stopping time for each objective. The maximum is taken as the stopping time. 
+            k_all = np.ones_like(sig2) * k
+            stop_times = [self.get_stopping_time(pilot_run, float(s2), delta_k, float(kj)) for s2, kj in zip(sig2, k_all)]
+            stopping = max(stop_times)
+
+            # Stop if conditions are met (code block stays the same as one objective case)
+            if sample_size >= min(stopping, lambda_max) or ctx.budget.remaining <= 0:
+                # Added debug logging to show the adaptive sampling details for each objective
+                logging.debug("adaptive sampling: x=%s n_reps=%s stopping_per_obj=%s lambda_max=%s delta_k=%s sig2=%s kappa=%s",solution.x, sample_size, stop_times, lambda_max, delta_k, sig2, k_all)
+                if compute_kappa:
+                    self.kappa = kappa  # Update kappa only if needed
+                break
+
+            # Perform additional simulation (code block stays same as one objective case)
+            solution = ctx.evaluate(solution, 1)
+            sample_size += 1
+            
+        """The single objective code now commented out: 
+        
+        while True:
             # Compute variance
             sig2 = solution.objectives_var[0] #sample variance of first objective across replications. (Note: This is only calcualted for first objective).
             if self.delta_power == 0:
@@ -397,7 +443,7 @@ class ASTRODF(Solver):
 
             # Perform additional simulation
             solution = ctx.evaluate(solution, 1)
-            sample_size += 1
+            sample_size += 1 """
 
     def construct_model(
         self,
