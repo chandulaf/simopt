@@ -797,6 +797,11 @@ class ASTRODF(Solver):
                 interpolation_solns,
                 mo,
             ) = self.construct_model(ctx)
+        
+        """If we are using the multiobjective approach (have more than one objective)"""    
+        if mo is not None:
+            self.mo_update(ctx, mo, pilot_run)
+            return
 
         # solve the local model (subproblem)
         if self.easy_solve:
