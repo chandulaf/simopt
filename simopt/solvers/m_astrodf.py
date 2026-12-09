@@ -979,21 +979,6 @@ class ASTRODF(Solver):
 
         elif not successful:
             self.delta_k = min(self.gamma_2 * self.delta_k, self.delta_max)
-            
-        # # Code block for rho_mo:
-        # successful_mo = rho_mo >= self.eta_1
-        # # successful: accept
-        # if successful_mo:
-        #     self.incumbent_x = candidate_x
-        #     self.incumbent_solution = candidate_solution
-        #     ctx.log(candidate_solution)
-        #     self.delta_k = min(self.delta_k, self.delta_max)
-        #     # very successful: expand
-        #     if rho_mo >= self.eta_2:
-        #         self.delta_k = min(self.gamma_1 * self.delta_k, self.delta_max)
-
-        #     if self.enable_gradient:
-        #         self.update_hessian(candidate_solution, grad, s)
 
         elif not successful_mo:
             self.delta_k = min(self.gamma_2 * self.delta_k, self.delta_max)
