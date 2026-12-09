@@ -556,7 +556,7 @@ class ASTRODF(Solver):
         #     self.iteration_count, s_mo, None if t is None else max(-t, 0.0), Hm, self.delta_k,
         # )
 
-        mo = {"fval_all": fval_all,"c": c_all,"g": g_all,"h": h_all,"d": d,"t": t,}
+        mo = {"fval_all": fval_all,"c": c_all,"g": g_all,"h": h_all,"d": d,"t": t,} #We use this dictionary later in model_update function
         
         return (
             fval,
@@ -1001,6 +1001,85 @@ class ASTRODF(Solver):
         # TODO: unified TR management
         # delta_k = min(kappa * norm(grad), self.delta_max)
         # logging.debug("norm of grad "+str(norm(grad)))
+        
+    def mo_update(self, ctx: Context, mo: dict, pilot_run: int) -> None:
+        """One multiobjective iteration: MO step, evaluate trial point, rho_mo, accept/reject, update radius."""
+        # MO step
+        Hm = 2.0 * float(np.max(np.abs(np.vstack(mo["h"]))))  #Hessian = 2h
+        d_mo, t_mo = mo["d"], mo["t"]
+        if d_mo is None or t_mo is None:
+            omega = None
+            s_mo = np.zeros(self.problem.dim)
+        else:
+            omega = max(-t_mo, 0.0)  #omega = max(-t,0.0) because if t>0, it's not a descent direction, then the best is omega=0.0
+            s_mo = tr_step(np.array(self.incumbent_x), d_mo, omega, Hm, self.delta_k, tol=1e-8)
+        logging.debug("iter %d: MO step s=%s (omega=%s, Hm=%s, delta_k=%s)", self.iteration_count, s_mo, omega, Hm, self.delta_k)
+
+        # MO rho
+        rho_mo = -1 #inside compute_rho, if model_min<tol-->rho=-1, so set default rho to -1
+        x_new = self.incumbent_x #xk+1
+        mo_soln = self.incumbent_solution #model at incumbent 
+        if np.any(s_mo != 0) and ctx.budget.remaining > 0:
+            x_new = tuple(clamp_with_epsilon(float(self.incumbent_x[i] + s_mo[i]), self.problem.lower_bounds[i], self.problem.upper_bounds[i]) for i in range(self.problem.dim))
+            s_eff = np.array(x_new) - np.array(self.incumbent_x)  # This is the actual step taken. If clamping changed the step, the model evaluated at clamped step.
+            
+            """Similar to single objective: iterate function:
+            1. We first evaluate the trial point with 0 reps to get the candidate solution
+            2. Store candidate solution in visited points list
+            3. Define an if statement: (i) if crn is used, or (ii) if crn not used (perform adaptive sampling)
+        
+            The single objective code block:    
+                " # Store the solution (and function estimate at it) to the subproblem as a
+                # candidate for the next iterate
+                candidate_solution = ctx.evaluate(candidate_x, 0)
+                self.visited_pts_list.append(candidate_solution)
+
+                # if we use crn, then the candidate solution has the same sample size as the
+                # incumbent solution
+                if self.factors["crn_across_solns"]:
+                    num_sims = self.incumbent_solution.n_reps
+                    candidate_solution = ctx.evaluate(candidate_solution, num_sims)
+                else:
+                    self.perform_adaptive_sampling(ctx, candidate_solution, pilot_run, self.delta_k) "
+            """
+            mo_soln = ctx.evaluate(x_new, 0) #objectives evaluated at trial point
+            self.visited_pts_list.append(mo_soln)  
+            if self.factors["crn_across_solns"]:
+                mo_soln = ctx.evaluate(mo_soln, self.incumbent_solution.n_reps) # objectives evaluated at trial point with the same sample size as incumbent under CRN
+            else:
+                self.perform_adaptive_sampling(ctx, mo_soln, pilot_run, self.delta_k)
+            rho_mo = compute_rho(mo["fval_all"][0], np.array(mo_soln.objectives_mean, dtype=float), np.array(mo["c"]), np.vstack(mo["g"]), 2.0 * np.vstack(mo["h"]), s_eff)
+        logging.debug("iter %d: delta_k=%s incumbent_x=%s trial_x=%s rho_mo=%s", self.iteration_count, self.delta_k, self.incumbent_x, x_new, rho_mo)
+        
+        # Accept/reject TR update
+        """Again we use the same code as single objective in iterate function (but without defining "successful" as a variable):
+            " successful = rho >= self.eta_1
+            # successful: accept
+            if successful:
+                self.incumbent_x = candidate_x
+                self.incumbent_solution = candidate_solution
+                ctx.log(candidate_solution)
+                self.delta_k = min(self.delta_k, self.delta_max)
+    
+                # very successful: expand
+                if rho >= self.eta_2:
+                    self.delta_k = min(self.gamma_1 * self.delta_k, self.delta_max)
+    
+                if self.enable_gradient:
+                    self.update_hessian(candidate_solution, grad, s)
+    
+            elif not successful:
+                self.delta_k = min(self.gamma_2 * self.delta_k, self.delta_max) "
+        """
+        if rho_mo >= self.eta_1:  
+            self.incumbent_x = x_new
+            self.incumbent_solution = mo_soln
+            ctx.log(mo_soln)
+            self.delta_k = min(self.delta_k, self.delta_max)
+            if rho_mo >= self.eta_2:  # very successful: expand
+                self.delta_k = min(self.gamma_1 * self.delta_k, self.delta_max)
+        else:  # unsuccessful (includes rho_mo = -1): reject and shrink
+            self.delta_k = min(self.gamma_2 * self.delta_k, self.delta_max)
 
     def _initialize_solving(self, ctx: Context) -> None:
         """Setup the solver for the first iteration."""
