@@ -530,8 +530,14 @@ class ASTRODF(Solver):
             d, t = solve_w(self.problem.dim, g_matrix)
             logging.debug("iter %d pass %d: MO descent d=%s t=%s", self.iteration_count, model_iterations, d, t)
             
-            norm_grad = norm(grad)
-            if delta_k <= mu * norm_grad or norm_grad == 0:
+            """We change the stopping condition to be based on multiobjective model gradient:
+                Single objective code:
+                    norm_grad = norm(grad)
+                    if delta_k <= mu * norm_grad or norm_grad == 0:
+                        break
+            """
+            omega_k = 0.0 if t is None else max(-t, 0.0) 
+            if delta_k <= mu * omega_k or omega_k <= 1e-8: # We use <=1e-8 because cvxpy returns small positive values instead of a 0
                 break
 
             # If a model gradient norm is zero, there is a possibility that the code
@@ -542,8 +548,14 @@ class ASTRODF(Solver):
             # if model_iterations > MAX_ITER:
             #     break
 
-        beta_n_grad = float(beta * norm_grad)
-        self.delta_k = min(max(beta_n_grad, delta_k), delta)
+        """Change to multiobjective version:
+            Previous single objective code:
+                beta_n_grad = float(beta * norm_grad)
+                self.delta_k = min(max(beta_n_grad, delta_k), delta)
+                """
+        
+        beta_omega = float(beta * omega_k)
+        self.delta_k = min(max(beta_omega, delta_k), delta)
         
         # # MO step (s_mo):
         # Hm = 2.0 * float(np.max(np.abs(np.vstack(h_all))))  # Hessian=2h
