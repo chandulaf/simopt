@@ -350,8 +350,8 @@ class ASTRODF(Solver):
             compute_kappa (bool): Whether or not to compute kappa dynamically (needed in
                 the first iteration).
         """
-        sample_size = solution.n_reps if solution.n_reps > 0 else pilot_run
-        lambda_max = ctx.budget.remaining
+        sample_size = solution.n_reps if solution.n_reps > 0 else pilot_run #The number of replications a point already has. If point has no replications, (a brand new point) we use pilot_run sample size. 
+        lambda_max = ctx.budget.remaining # remaining budget. This is not exceeded. 
 
         # Initial Simulation (only if needed)
         if solution.n_reps == 0:
@@ -360,20 +360,22 @@ class ASTRODF(Solver):
 
         while True:
             # Compute variance
-            sig2 = solution.objectives_var[0]
+            sig2 = solution.objectives_var[0] #sample variance of first objective across replications. (Note: This is only calcualted for first objective).
             if self.delta_power == 0:
-                sig2 = max(sig2, np.trace(solution.objectives_gradients_var))
+                sig2 = max(sig2, np.trace(solution.objectives_gradients_var)) # This case only matters for gradient based ASTRO-DF
 
             # Compute stopping condition
             kappa: float | None = None
             if compute_kappa:
                 if self.enable_gradient:
-                    rhs_for_kappa = norm(solution.objectives_gradients_mean[0])
+                    rhs_for_kappa = norm(solution.objectives_gradients_mean[0]) #note: the code already sets: compute_kappa: bool = False inside def perform_adaptive_sampling
                 else:
-                    rhs_for_kappa = solution.objectives_mean[:1]
+                    rhs_for_kappa = solution.objectives_mean[:1] #value of first objective at incumbent
                 kappa = (
                     rhs_for_kappa * np.sqrt(pilot_run) / (delta_k ** (self.delta_power / 2))
                 ).item()
+                
+                '''Idea above in compute_kappa is:--> when delta shrinks, tolerance shrinks, and sample size increases. '''
 
             # Set k to the right kappa
             if kappa is not None:
