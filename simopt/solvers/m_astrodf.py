@@ -507,7 +507,7 @@ class ASTRODF(Solver):
 
             # construct the model and obtain the model coefficients
             q, grad, hessian = self.get_model_coefficients(var_z, fval, self.problem)
-            logging.debug("iter %d pass %d: delta_k=%s\n  y (points)=%s\n  z (displacements)=%s\n  fval=%s\n  q=%s\n  grad=%s hessian_diag=%s",
+            logging.debug("iter %d pass %d: delta_k=%s\n  y (points)=%s\n  z (displacements)=%s\n  fval=%s\n  c=%s\n  grad=%s hessian_diag=%s",
             self.iteration_count, model_iterations, delta_k, [np.ravel(p[0]).tolist() for p in var_y], [np.ravel(p[0]).tolist() for p in var_z], [float(np.ravel(f)[0]) for f in fval], q, grad, hessian)
             
             logging.debug("n_objectives=%s, objectives_mean shape=%s", self.problem.n_objectives, np.shape(fval_all[0]))
@@ -523,7 +523,7 @@ class ASTRODF(Solver):
                 h_all.append(np.ravel(hessian_j)) 
                 c_all.append(float(np.ravel(q_j)[0]))
                 # Removed printing of delta_k, var_y, var_z: same for each objective. 
-                logging.debug("iter %d pass %d obj %d: fval=%s\n q=%s\n grad=%s hessian_diag=%s", 
+                logging.debug("iter %d pass %d obj %d: fval=%s\n c=%s\n grad=%s hessian_diag=%s", 
                 self.iteration_count, model_iterations,j, [float(np.ravel(f)[0]) for f in fval_j], np.ravel(q_j),grad_j, hessian_j)
 
             g_matrix = np.vstack(g_all) 
@@ -953,12 +953,12 @@ class ASTRODF(Solver):
                 s_mo = tr_step(np.array(self.incumbent_x), d_mo, omega, Hm, self.delta_k, tol=1e-8)
             logging.debug("iter %d: MO step s=%s (omega=%s, Hm=%s, delta_k=%s)", self.iteration_count, s_mo, omega, Hm, self.delta_k)
 
-            rho_mo = -1
+            rho_mo = -1 #inside compute_rho, if model_min<tol-->rho=-1, so set default rho to -1
             if np.any(s_mo != 0) and ctx.budget.remaining > 0:
                 x_new = tuple(clamp_with_epsilon(float(self.incumbent_x[i] + s_mo[i]), self.problem.lower_bounds[i], self.problem.upper_bounds[i]) for i in range(self.problem.dim))
                 s_eff = np.array(x_new) - np.array(self.incumbent_x)  # This is the actual step taken. If clamping changed the step, the model evaluated at clamped step.
-                mo_soln = ctx.evaluate(x_new, 0)
-                mo_soln = ctx.evaluate(mo_soln, self.incumbent_solution.n_reps)  # with the same sample size as incumbent under CRN
+                mo_soln = ctx.evaluate(x_new, 0) #objectives evaluated at trial point
+                mo_soln = ctx.evaluate(mo_soln, self.incumbent_solution.n_reps)  # objectives evaluated at trial point with the same sample size as incumbent under CRN
                 rho_mo = compute_rho(mo["fval_all"][0], np.array(mo_soln.objectives_mean, dtype=float), np.array(mo["c"]), np.vstack(mo["g"]), 2.0 * np.vstack(mo["h"]), s_eff)
             logging.debug("iter %d: MO rho=%s (s_mo=%s)", self.iteration_count, rho_mo, s_mo)
 
@@ -978,6 +978,24 @@ class ASTRODF(Solver):
                 self.update_hessian(candidate_solution, grad, s)
 
         elif not successful:
+            self.delta_k = min(self.gamma_2 * self.delta_k, self.delta_max)
+            
+        # # Code block for rho_mo:
+        # successful_mo = rho_mo >= self.eta_1
+        # # successful: accept
+        # if successful_mo:
+        #     self.incumbent_x = candidate_x
+        #     self.incumbent_solution = candidate_solution
+        #     ctx.log(candidate_solution)
+        #     self.delta_k = min(self.delta_k, self.delta_max)
+        #     # very successful: expand
+        #     if rho_mo >= self.eta_2:
+        #         self.delta_k = min(self.gamma_1 * self.delta_k, self.delta_max)
+
+        #     if self.enable_gradient:
+        #         self.update_hessian(candidate_solution, grad, s)
+
+        elif not successful_mo:
             self.delta_k = min(self.gamma_2 * self.delta_k, self.delta_max)
 
         # TODO: unified TR management
