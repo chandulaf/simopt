@@ -946,26 +946,26 @@ class ASTRODF(Solver):
         rho = 0 if model_reduction <= 0 else (fval[0] - fval_tilde) / model_reduction
         logging.debug("iter %d: delta_k=%s incumbent_x=%s candidate_x=%s rho=%s", self.iteration_count, self.delta_k, self.incumbent_x, candidate_x, rho)
         
-        # MO step and MO rho (only logs values, not used in algorithm)
-        if mo is not None:
-            Hm = 2.0 * float(np.max(np.abs(np.vstack(mo["h"]))))  #Hessian = 2h
-            d_mo, t_mo = mo["d"], mo["t"]
-            if d_mo is None or t_mo is None:
-                omega = None
-                s_mo = np.zeros(self.problem.dim)
-            else:
-                omega = max(-t_mo, 0.0)  #omega = max(-t,0.0) because if t>0, it's not a descent direction, then the best is omega=0.0 
-                s_mo = tr_step(np.array(self.incumbent_x), d_mo, omega, Hm, self.delta_k, tol=1e-8)
-            logging.debug("iter %d: MO step s=%s (omega=%s, Hm=%s, delta_k=%s)", self.iteration_count, s_mo, omega, Hm, self.delta_k)
+        # # MO step and MO rho (only logs values, not used in algorithm)
+        # if mo is not None:
+        #     Hm = 2.0 * float(np.max(np.abs(np.vstack(mo["h"]))))  #Hessian = 2h
+        #     d_mo, t_mo = mo["d"], mo["t"]
+        #     if d_mo is None or t_mo is None:
+        #         omega = None
+        #         s_mo = np.zeros(self.problem.dim)
+        #     else:
+        #         omega = max(-t_mo, 0.0)  #omega = max(-t,0.0) because if t>0, it's not a descent direction, then the best is omega=0.0 
+        #         s_mo = tr_step(np.array(self.incumbent_x), d_mo, omega, Hm, self.delta_k, tol=1e-8)
+        #     logging.debug("iter %d: MO step s=%s (omega=%s, Hm=%s, delta_k=%s)", self.iteration_count, s_mo, omega, Hm, self.delta_k)
 
-            rho_mo = -1 #inside compute_rho, if model_min<tol-->rho=-1, so set default rho to -1
-            if np.any(s_mo != 0) and ctx.budget.remaining > 0:
-                x_new = tuple(clamp_with_epsilon(float(self.incumbent_x[i] + s_mo[i]), self.problem.lower_bounds[i], self.problem.upper_bounds[i]) for i in range(self.problem.dim))
-                s_eff = np.array(x_new) - np.array(self.incumbent_x)  # This is the actual step taken. If clamping changed the step, the model evaluated at clamped step.
-                mo_soln = ctx.evaluate(x_new, 0) #objectives evaluated at trial point
-                mo_soln = ctx.evaluate(mo_soln, self.incumbent_solution.n_reps)  # objectives evaluated at trial point with the same sample size as incumbent under CRN
-                rho_mo = compute_rho(mo["fval_all"][0], np.array(mo_soln.objectives_mean, dtype=float), np.array(mo["c"]), np.vstack(mo["g"]), 2.0 * np.vstack(mo["h"]), s_eff)
-            logging.debug("iter %d: MO rho=%s (s_mo=%s)", self.iteration_count, rho_mo, s_mo)
+        #     rho_mo = -1 #inside compute_rho, if model_min<tol-->rho=-1, so set default rho to -1
+        #     if np.any(s_mo != 0) and ctx.budget.remaining > 0:
+        #         x_new = tuple(clamp_with_epsilon(float(self.incumbent_x[i] + s_mo[i]), self.problem.lower_bounds[i], self.problem.upper_bounds[i]) for i in range(self.problem.dim))
+        #         s_eff = np.array(x_new) - np.array(self.incumbent_x)  # This is the actual step taken. If clamping changed the step, the model evaluated at clamped step.
+        #         mo_soln = ctx.evaluate(x_new, 0) #objectives evaluated at trial point
+        #         mo_soln = ctx.evaluate(mo_soln, self.incumbent_solution.n_reps)  # objectives evaluated at trial point with the same sample size as incumbent under CRN
+        #         rho_mo = compute_rho(mo["fval_all"][0], np.array(mo_soln.objectives_mean, dtype=float), np.array(mo["c"]), np.vstack(mo["g"]), 2.0 * np.vstack(mo["h"]), s_eff)
+        #     logging.debug("iter %d: MO rho=%s (s_mo=%s)", self.iteration_count, rho_mo, s_mo)
 
         successful = rho >= self.eta_1
         # successful: accept
