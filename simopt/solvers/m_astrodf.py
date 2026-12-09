@@ -1257,7 +1257,7 @@ def tr_step(xk, d, omega, Hm, delta, tol=1e-15):
     norm_d = np.linalg.norm(d)
     if omega <= tol or norm_d <= tol:
         return s
-    sigma = delta if Hm <= tol else min(delta, omega/(Hm+1)) 
+    sigma = delta if Hm <= tol else min(delta, omega/(Hm+1e-15)) 
     s = sigma * d
     return s
 # We use xk from old code but that is now incumbent_x, Hm is the max(H) and we need to calculate that. 
