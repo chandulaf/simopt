@@ -777,6 +777,12 @@ class ASTRODF(Solver):
             self.perform_adaptive_sampling(ctx, self.incumbent_solution, pilot_run, self.delta_k)
 
         # use Taylor expansion if gradient available
+        """ Multiobjective version currently runs only when enable_gradient is False. 
+        If enable_gradient is True: --> mo = None, 
+        If mo = not None: --> mo_update is run. 
+        
+        Single objective runs only if enable_gradient = True. """
+        
         if self.enable_gradient:
             fval = np.ones(2 * self.problem.dim + 1) * self.incumbent_solution.objectives_mean[:1]
             grad = self.incumbent_solution.objectives_gradients_mean[0]
@@ -785,7 +791,7 @@ class ASTRODF(Solver):
             q = np.array([])
             y_var = [[]]
             interpolation_solns: list[Solution] = []
-            mo = None
+            mo = None 
         else:
             # build the local model with interpolation (subproblem)
             (
