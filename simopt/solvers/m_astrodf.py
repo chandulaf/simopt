@@ -1199,8 +1199,8 @@ class ASTRODF(Solver):
         self.visited_pts_list = []
         self.kappa = None
         
-        #Delete below line later if not needed - Added to observe what happens when Delta_max is forced to be small.
-        logging.debug("delta_max=%s delta_k0=%s", self.delta_max, self.delta_k)
+        # #Delete below line later if not needed - Added to observe what happens when Delta_max is forced to be small.
+        # logging.debug("delta_max=%s delta_k0=%s", self.delta_max, self.delta_k)
 
     def solve(self, problem: Problem, ctx: Context) -> None:
         self.problem = problem
