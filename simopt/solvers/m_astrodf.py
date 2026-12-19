@@ -330,6 +330,7 @@ class ASTRODF(Solver):
                 np.array(self.visited_pts_list[f_index].x) - np.array(self.incumbent_x),
             )
 
+        var_z = [[np.array(p[0], dtype=float) - np.array(self.incumbent_x, dtype=float)] for p in var_y] # Makes sure a clamped point still gets it's true displacement 
         return var_y, var_z
 
     def perform_adaptive_sampling(
@@ -1136,6 +1137,18 @@ class ASTRODF(Solver):
                 self.delta_k = min(self.gamma_1 * self.delta_k, self.delta_max)
         else:  # unsuccessful (includes rho_mo = -1): reject and shrink
             self.delta_k = min(self.gamma_2 * self.delta_k, self.delta_max)
+            
+        logging.info("ITER_SUMMARY iter=%d nh=%.4f nl=%.4f f1=%.4f f2=%.6g f2_var_per_rep=%.4g n_reps=%d budget_used=%s delta_k=%.4g",
+            self.iteration_count,
+            self.incumbent_x[0],
+            self.incumbent_x[1],
+            self.incumbent_solution.objectives_mean[0],
+            self.incumbent_solution.objectives_mean[1],
+            self.incumbent_solution.objectives_var[1],
+            self.incumbent_solution.n_reps,
+            ctx.budget.total - ctx.budget.remaining,
+            self.delta_k,
+        )
 
     def _initialize_solving(self, ctx: Context) -> None:
         """Setup the solver for the first iteration."""
