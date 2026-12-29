@@ -1137,14 +1137,13 @@ class ASTRODF(Solver):
                 self.delta_k = min(self.gamma_1 * self.delta_k, self.delta_max)
         else:  # unsuccessful (includes rho_mo = -1): reject and shrink
             self.delta_k = min(self.gamma_2 * self.delta_k, self.delta_max)
-            
-        logging.info("ITER_SUMMARY iter=%d nh=%.4f nl=%.4f f1=%.4f f2=%.6g f2_var_per_rep=%.4g n_reps=%d budget_used=%s delta_k=%.4g",
+        
+        logging.info(
+            "ITER_SUMMARY iter=%d x=%s f_mean=%s f_var_per_rep=%s n_reps=%d budget_used=%s delta_k=%.4g",
             self.iteration_count,
-            self.incumbent_x[0],
-            self.incumbent_x[1],
-            self.incumbent_solution.objectives_mean[0],
-            self.incumbent_solution.objectives_mean[1],
-            self.incumbent_solution.objectives_var[1],
+            np.round(np.asarray(self.incumbent_x, dtype=float), 4),
+            np.round(np.asarray(self.incumbent_solution.objectives_mean, dtype=float), 6),
+            np.round(np.asarray(self.incumbent_solution.objectives_var, dtype=float), 6),
             self.incumbent_solution.n_reps,
             ctx.budget.total - ctx.budget.remaining,
             self.delta_k,
