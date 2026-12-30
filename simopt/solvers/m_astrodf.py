@@ -577,7 +577,7 @@ class ASTRODF(Solver):
                 
                 '''Delete the rest of the loop later. Only meant for Quadnoiseproblem'''
                 Quadnoise_true_val = [lambda x: np.sum(x ** 2) + 1.0, lambda x: np.sum((x - 2.0) ** 2), lambda x: np.sum((x - 3.0) ** 2)]
-                logging.debug("noise in objective=%d [%s]", j, ": ".join(f"{float(np.ravel(f)[0]) - Quadnoise_true_val[j](np.asarray(p[0], dtype=float)):+.6f}" for p, f in zip(var_y, fval_j)),)
+                logging.debug("noise in objective=%d [%s]", j, " , ".join(f"{float(np.ravel(f)[0]) - Quadnoise_true_val[j](np.asarray(p[0], dtype=float)):+.6f}" for p, f in zip(var_y, fval_j)))
 
             g_matrix = np.vstack(g_all) 
             d, t = solve_w(self.problem.dim, g_matrix)
