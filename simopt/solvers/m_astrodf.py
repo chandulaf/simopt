@@ -394,7 +394,7 @@ class ASTRODF(Solver):
             # Stop if conditions are met (code block stays the same as one objective case)
             if sample_size >= min(stopping, lambda_max) or ctx.budget.remaining <= 0:
                 # Added debug logging to show the adaptive sampling details for each objective
-                logging.debug("adaptive sampling: x=%s n_reps=%s stopping_per_obj=%s lambda_max=%s delta_k=%s sig2=%s kappa=%s",solution.x, sample_size, stop_times, lambda_max, delta_k, sig2, k_all)
+                # logging.debug("adaptive sampling: x=%s n_reps=%s stopping_per_obj=%s lambda_max=%s delta_k=%s sig2=%s kappa=%s",solution.x, sample_size, stop_times, lambda_max, delta_k, sig2, k_all)
                 if compute_kappa:
                     self.kappa = kappa  # Update kappa only if needed
                 break
@@ -556,8 +556,8 @@ class ASTRODF(Solver):
 
             # construct the model and obtain the model coefficients
             q, grad, hessian = self.get_model_coefficients(var_z, fval, self.problem)
-            logging.debug("iter %d pass %d: delta_k=%s\n  y (points)=%s\n  z (displacements)=%s\n  fval=%s\n  c=%s\n  grad=%s hessian_diag=%s",
-            self.iteration_count, model_iterations, delta_k, [np.ravel(p[0]).tolist() for p in var_y], [np.ravel(p[0]).tolist() for p in var_z], [float(np.ravel(f)[0]) for f in fval], q, grad, hessian)
+            logging.debug("iter %d pass %d: delta_k=%s\n  y (points)=%s\n  z (displacements)=%s\n",
+            self.iteration_count, model_iterations, delta_k, [np.ravel(p[0]).tolist() for p in var_y], [np.ravel(p[0]).tolist() for p in var_z])
             
             logging.debug("n_objectives=%s, objectives_mean shape=%s", self.problem.n_objectives, np.shape(fval_all[0]))
             
@@ -574,6 +574,10 @@ class ASTRODF(Solver):
                 # Removed printing of delta_k, var_y, var_z: same for each objective. 
                 logging.debug("iter %d pass %d obj %d: fval=%s\n c=%s\n grad=%s hessian_diag=%s", 
                 self.iteration_count, model_iterations,j, [float(np.ravel(f)[0]) for f in fval_j], np.ravel(q_j),grad_j, hessian_j)
+                
+                '''Delete the rest of the loop later. Only meant for Quadnoiseproblem'''
+                Quadnoise_true_val = [lambda x: np.sum(x ** 2) + 1.0, lambda x: np.sum((x - 2.0) ** 2), lambda x: np.sum((x - 3.0) ** 2)]
+                logging.debug("noise in objective=%d [%s]", j, ": ".join(f"{float(np.ravel(f)[0]) - Quadnoise_true_val[j](np.asarray(p[0], dtype=float)):+.6f}" for p, f in zip(var_y, fval_j)),)
 
             g_matrix = np.vstack(g_all) 
             d, t = solve_w(self.problem.dim, g_matrix)
