@@ -576,8 +576,10 @@ class ASTRODF(Solver):
                 self.iteration_count, model_iterations,j, [float(np.ravel(f)[0]) for f in fval_j], np.ravel(q_j),grad_j, hessian_j)
                 
                 '''Delete the rest of the loop later. Only meant for Quadnoiseproblem'''
-                Quadnoise_true_val = [lambda x: np.sum(x ** 2) + 1.0, lambda x: np.sum((x - 2.0) ** 2), lambda x: np.sum((x - 3.0) ** 2)]
+                Quadnoise_true_val = [lambda x: np.sum(5*x**2) + 1.0, lambda x: np.sum((x-2.0)**2), lambda x: np.sum((x-3.0)**2)]
                 logging.debug("[fval-true_fval] for objective=%d: [%s]", j, " , ".join(f"{float(np.ravel(f)[0]) - Quadnoise_true_val[j](np.asarray(p[0], dtype=float)):+.6f}" for p, f in zip(var_y, fval_j)))
+                # with open("noise_log.csv", "a") as fh:
+                #     fh.write(f"{self.iteration_count},{j}," + ",".join(f"{float(np.ravel(f)[0]) - Quadnoise_true_val[j](np.asarray(p[0], dtype=float)):.8f}" for p, f in zip(var_y, fval_j)) + "\n")
 
             g_matrix = np.vstack(g_all) 
             d, t = solve_w(self.problem.dim, g_matrix)
@@ -1110,6 +1112,19 @@ class ASTRODF(Solver):
             else:
                 self.perform_adaptive_sampling(ctx, mo_soln, pilot_run, self.delta_k)
             rho_mo = compute_rho(mo["fval_all"][0], np.array(mo_soln.objectives_mean, dtype=float), np.array(mo["c"]), np.vstack(mo["g"]), 2.0 * np.vstack(mo["h"]), s_eff)
+        
+        """Added code block to check rho_mo"""    
+        if not np.any(s_mo != 0):
+            rho_status = "no step: omega ~ 0 (Pareto critical for the model) or solve_w failed"
+        elif rho_mo != -1:
+            rho_status = "computed"
+        elif ctx.budget.remaining <= 0:
+            rho_status = "budget exhausted (before or during trial point evaluation)"
+        else:
+            rho_status = "model_min <= tol"
+        logging.debug("iter %d: rho_status=%s", self.iteration_count, rho_status)
+        
+        
         logging.debug("iter %d: delta_k=%s incumbent_x=%s trial_x=%s rho_mo=%s", self.iteration_count, self.delta_k, self.incumbent_x, x_new, rho_mo)
         
         # Accept/reject TR update
